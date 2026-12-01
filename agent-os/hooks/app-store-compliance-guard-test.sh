@@ -10914,6 +10914,24 @@ OUT="$(bash "$GUARD" "$D" 2>&1)"
 grep -Eq '^Note[.] GOOGLE-ADAPTIVE-TIER3-ORIENTATION-LOCK ' <<< "$OUT" && bad "2415 a library nested under a build folder is not read as the app" || ok "2415 a library nested under a build folder is not read as the app"
 rm -rf "$D"
 t3_case fire   "a mixed-case sensorPortrait lock is reported" merged_manifests/release 35 "" "<activity android:name=\".Main\" android:screenOrientation=\"sensorPortrait\">$T3_LAUNCH</activity>"
+# ===== A bare host compared against, in Swift or Objective-C, is a check, not a backend. =====
+hc_case() {  # name expect(fire|quiet) file content
+  local d; d="$(mktemp -d)"; mkdir -p "$d/App.xcodeproj" "$d/App"
+  printf 'X=1;\n' > "$d/App.xcodeproj/project.pbxproj"
+  printf '%s\n' "$4" > "$d/App/$3"
+  local out; out="$(bash "$GUARD" "$d" 2>&1)"
+  if grep -q 'APPLE-2.1-STAGING-BACKEND' <<<"$out"; then [ "$2" = fire ] && ok "hostcmp $1" || bad "hostcmp $1"
+  else [ "$2" = quiet ] && ok "hostcmp $1" || bad "hostcmp $1"; fi
+  rm -rf "$d"
+}
+hc_case "a Swift host == \"localhost\" check is quiet" quiet A.swift 'func local(_ u: URL) -> Bool { u.host == "localhost" || u.scheme == "file" }'
+hc_case "a Swift \"localhost\".equals(host) check is quiet" quiet A.swift 'if !"file".equals(location.scheme) && !"localhost".equals(location.host) { return nil }'
+hc_case "an Objective-C isEqualToString: localhost check is quiet" quiet A.m 'BOOL l = [url.host isEqualToString:@"localhost"];'
+hc_case "a Swift host != \"127.0.0.1\" check is quiet" quiet A.swift 'guard u.host != "127.0.0.1" else { return }'
+hc_case "a Swift localhost URL still fires" fire A.swift 'let base = "http://localhost:8080/api"'
+hc_case "a Swift host set to localhost still fires" fire A.swift 'var c = URLComponents(); c.host = "localhost"'
+hc_case "a check and a real URL on one line still fires" fire A.swift 'let u = h == "localhost" ? "http://localhost:9000" : prod'
+
 echo ""
 echo "app-store-compliance-guard-test: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

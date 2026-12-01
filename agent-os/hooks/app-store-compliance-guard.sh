@@ -2277,6 +2277,15 @@ release_string_has() {
           m="$(LC_ALL=C grep -aEn "\"[^\"]*($1)[^\"]*\"" "$f" 2>/dev/null)"
         fi ;;
     esac
+    # A bare host compared against, like host == "localhost" in Swift or [h isEqualToString:@"localhost"]
+    # in Objective-C, checks for a local URL and calls no backend. The comparison is cut out and the line
+    # is read again, so a real URL on the same line, or a host assigned with =, still fires.
+    [ -n "$m" ] && m="$(printf '%s\n' "$m" | ASCG_P="$1" LC_ALL=C awk '
+      BEGIN { h = "@?\"(localhost|127\\.0\\.0\\.1)\""; q = "\"[^\"]*(" ENVIRON["ASCG_P"] ")[^\"]*\"" }
+      { t = $0
+        gsub(h "[ \t]*(==|!=|\\.equals[ \t]*\\()", "", t)
+        gsub("(==|!=|isEqualToString:|isEqual:|\\.equals[ \t]*\\()[ \t]*" h, "", t)
+        if (t ~ q) print }' 2>/dev/null)"
     # NOTE. no `grep -q` or `-m 1`. Either one stops reading early, the awk producer gets SIGPIPE,
     # and pipefail reports a miss though grep matched (timing-dependent, seen on the CI runner).
     # Plain grep drains its input. Only the captured output is read, never the exit status.
